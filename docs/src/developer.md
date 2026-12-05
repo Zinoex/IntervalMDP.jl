@@ -25,6 +25,32 @@ function sortstates(V, system, source, action)  # I.e. sort per source-action pa
 end
 ```
 
+#### CPU implementation
+The CPU O-maximization step lives in `src/bellman.jl`. In both storage formats the ordering is by value of `V`:
+ascending for the lower bound (`upper_bound = false`) and descending for the upper bound (`upper_bound = true`). Both
+sorts are stable, so states with equal values keep their index order (dense) or their support order (sparse).
+
+- **Dense ambiguity sets.** `bellman_precomputation!` computes the ordering once per Bellman update with
+  `sortperm!(perm, V; rev = upper_bound)`. For each source-action pair, the budget left after the lower bounds is then
+  handed out along `perm`. Each index gets `min(budget_left, gap)`. The walk goes over `perm` in blocks of
+  `DENSE_GAP_BLOCK_SIZE` indices (`blocked_gap_value`). If the gaps of a whole block fit in the remaining budget, the
+  block is added at once without a loop-carried budget dependence. The first block that exhausts the budget, and the
+  tail of fewer than `DENSE_GAP_BLOCK_SIZE` indices, are finished by the sequential walk (`gap_value`). In exact
+  arithmetic this is the same sum as the sequential walk; in floating point the result differs only by reassociation.
+  `DENSE_GAP_BLOCK_SIZE` is set from the measured sweep in `benchmark/results/1b.3-sweep.md`.
+- **Sparse ambiguity sets.** For each source-action pair, the `(value, gap)` pairs of the support are copied into a
+  preallocated workspace vector and sorted in place with a stable sort and a preallocated scratch buffer. The ordering is
+  `omax_ordering(Val(upper_bound))`, i.e. by value, `Forward` for the lower bound and `Reverse` for the upper bound. The
+  per-state loop (`omax_state_loop!`) is called behind a function barrier with `Val(upper_bound)`, so the ordering is a
+  compile-time constant in the loop. The budget is then handed out along the sorted pairs as in the dense case.
+- **Threading.** `construct_workspace` returns a single-threaded workspace when Julia runs with one thread or when the
+  number of ambiguity sets (`num_sets`; for factored models, the number of states) is at most `threshold` (default 10).
+  Otherwise it returns a threaded
+  workspace with one workspace per thread, and the states are split over the threads (`@threadstid`). In the dense
+  case, the permutation and scratch of the threaded workspace are shared by all threads: they are computed once per
+  Bellman update, before the threaded loop. In the sparse case, each thread sorts in its own workspace vector. The
+  single-threaded and threaded paths call the same per-state and per-source-action functions.
+
 #### GPU acceleration
 The sorting and O-maximization phases can be parallelized on the GPU to leverage the massive parallelism. The following assumes that the reader is familiar with the CUDA programming model; see [CUDA Programming Model](@ref) for a brief introduction. The specific execution plan depends on the storage type and size of model; please refer to the source code for specifics.
 

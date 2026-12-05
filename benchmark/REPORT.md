@@ -763,6 +763,7 @@ adding or renumbering those files.
 | `1b.1` | `1b.1-h1-sort-ordering.md` | H1 — type-stable ordering in the sparse O-max sort (IMDP/product) | § 7 item 1, § 5: dynamic `Base.Order._by` self time 67% of samples for the real model (`profiles/real-multiObj_robotIMDP.md`), 50% for `profiles/product-imdp-sparse-n10000-nnz10-a4-dfa4.md`, 8% at k = 100 (`profiles/imdp-sparse-n100000-nnz100-a1.md`); 64 B per sparse column, sparse solves allocate 0.05–3.72 GB (`results/baseline-20fc03b-cpu-t1.json`) | `imdp-sparse-n10000-nnz10-a{1,4}`, `imdp-sparse-n100000-nnz10-a{1,4}`, `product-imdp-sparse-n1000-nnz10-a{1,4}-dfa4`, `product-imdp-sparse-n10000-nnz10-a{1,4}-dfa4`, `real-multiObj_robotIMDP` (`bellman`, `solve_rvi`; `solve_dfa` for product); secondary `imdp-sparse-*-nnz100-*` | done — accepted (§ 12.1) |
 | `1b.2` | `1b.2-h7-sparse-gather.md` | H7 — sparse gather / tuple construction | § 7 item 7, § 5: 25–26% of samples (self time) in `setindex!` building `(V[j], gap)` tuples (`profiles/imdp-sparse-n10000-nnz100-a4.md`, `profiles/imdp-sparse-n100000-nnz100-a1.md`) | `imdp-sparse-n10000-nnz100-a{1,4}`, `imdp-sparse-n100000-nnz100-a{1,4}`, `cs-imdp-sparse-n10000-nnz100-a4` (`bellman`, `solve_rvi`, `solve_cs_*`) | done — rejected (§ 12.2) |
 | `1b.3` | `1b.3-h6-dense-gap-walk.md` | H6 — dense gap walk | § 7 item 6, § 5 and § 6.2: 79–81% of samples in `gap_value` (`profiles/imdp-dense-n1000-a4.md`, `profiles/imdp-dense-n4000-a4.md`); 3.30–4.89 ns/nnz, 26–28% of the 1-thread DRAM roof (`results/sizes-20fc03b-cpu-t1.json`, `results/stream-t1.json`) | `imdp-dense-n1000-a{1,4}`, `imdp-dense-n4000-a{1,4}`, `product-imdp-dense-n1000-a{1,4}-dfa4`, `cs-imdp-dense-n1000-a4` (`bellman`, `solve_rvi`, `solve_dfa`, `solve_cs_*`) | done — accepted (§ 12.3) |
+| `1c` | `1c-close.md` | Close of Phase 1 — no optimisation; full CPU matrix, merge base `bcbf0df` vs phase head `004c270`, interleaved, 1 and 16 threads; allocations, JET, formatter, Lean, `docs/src/developer.md`, Findings | — | all 40 cases, 131 entries (`workspace`, `bellman`, `solve_*`) | done — phase summary (§ 13); T-1 (1c) accepted by the operator 2026-12-04, factored path deferred to `4b.3` |
 
 The predicted factors in § 7 are relative to the stored Phase 0 files, which were recorded with an uncommitted harness
 (§ 7 "Re-baseline", carry-over item 8). Each `1b.k` measures its A side on the commit before it with `benchmark/ab.jl`
@@ -2004,3 +2005,320 @@ are identical, and the changed names (`state_action_bellman`, the new `blocked_g
 `DENSE_GAP_BLOCK_SIZE`) are internal (tier 3). No tier-1 or tier-2 interface changed. *Observation:* the line numbers
 cited for the sparse `gap_value(Vp, budget)` in `OMax.lean` ("lines 536–571", "555–571") were already stale on `9216278`
 (the function was at line 593) and are not changed here.
+
+## 13. Phase 1 summary (`1c` close)
+
+Sub-phase `1c` closes Phase 1 (single-threaded CPU). It makes no optimisation and no `src/`/`ext/` change. It measures
+the phase head `004c270` against the merge base `bcbf0df` (`git merge-base origin/main HEAD`) over the full CPU matrix
+(40 cases, 131 entries) at 1 and 16 threads. All raw files are local (gitignored).
+
+Four measurement sessions contribute, and numbers from different sessions are never pooled; every number below names
+its session:
+
+* **S1** — Dev cycle 1, 2026-11-04 23:56 UTC to 2026-11-05 08:40 UTC, before the host upgrade to Fedora 45 (kernel
+  7.3.6). Labels `1c-t1-full`, `1c-t16-full`, `1c-t1-recheck`, `1c-t16-recheck`.
+* **S2** — QE cycle 1, 2026-12-03 20:07 UTC to 2026-12-04 05:13 UTC, after the upgrade. Labels `qe1c-t1-full`,
+  `qe1c-t16-full`, `qe1c-t1-recheck`, `qe1c-t16-recheck`.
+* **S3** — Dev cycle 2, 2026-12-04 07:57–11:01 UTC (settled A/B chain), after the upgrade, same boot as S2. Labels
+  `1c2-t1-omax-AB`, `1c2-t1-omax-AQ`, `1c2-t1-omax-AC`, `1c2-t16-ws` (§ 13.2, T-1 in § 13.5).
+* **S4** — QE cycle 2, 2026-12-04 21:58–22:50 UTC, after the upgrade: QE's independent A/B of the factored O-max cases
+  with freshly built package images, 1 thread, 3 interleaved rounds, every round settled at the first attempt (0
+  retries). Label `qe1c3-t1-omax` (§ 13.2, T-1 in § 13.5).
+
+### 13.1 Experiments of the phase
+
+| Sub-phase | Hypothesis | Change | Verdict | Sub-phase evidence (B/A, 1 thread; § 12) | Phase-level B/A (`1c`, 1 thread / 16 threads; session) |
+|---|---|---|---|---|---|
+| `1b.1` | H1 — type-stable ordering in the sparse O-max sort | `283e66c` | **accepted** | k = 10 targets 0.385–0.431, real model `bellman` 0.091, `solve_rvi` 0.094 (§ 12.1) | S1: sparse k = 10 IMDP and sparse product targets 0.356–0.457 / 0.378–0.640; real model 0.094–0.103 / 0.491–0.528. S2: targets 0.397–0.471 / 0.333–0.636; real model 0.100–0.109 / 0.481–0.504 |
+| `1b.2` | H7 — sparse O-max column order from a global rank of `V` | none (reverted) | **rejected** | k = 100 `bellman` 0.809–0.831, but real model +22.6–24.8% and every 16-thread k = 10 entry 1.053–2.448 (§ 12.2) | not in the phase head |
+| `1b.3` | H6 — blocked budget walk in the dense O-max step, `DENSE_GAP_BLOCK_SIZE = 4` (sweep: `benchmark/results/1b.3-sweep.md`) | `332aa2e` | **accepted** | targets 0.377–0.577, n = 100 0.308–0.343 (§ 12.3) | S1: dense targets (IMDP n ∈ {1000, 4000}, product, control synthesis) 0.386–0.584 / 0.497–0.696; n = 100 (`bellman`, `solve_rvi`, `solve_ivi`) 0.307–0.344 / 0.898–0.996. S2: dense targets 0.385–0.582 / 0.486–0.690; n = 100 (`bellman`, `solve_rvi`, `solve_ivi`) 0.314–0.349 / 0.887–0.992 |
+
+The two accepted changes touch disjoint code paths (H1: sparse `state_action_bellman` and the `omax_state_loop!`
+barrier; H6: dense `state_action_bellman`), so the phase-level ratio on each change's target cases is that change's
+effect. Every target entry with A-side spread ≤ 5% and no CLOCK verdict is a speedup at both thread counts, in both
+sessions. S1: 1 thread H1 15 of 15 synthetic plus 3 of 3 real-model entries, H6 13 of 13; 16 threads H1 16 of 16 plus
+3 of 3, H6 14 of 14. The S1 excluded target entries are `product-imdp-sparse-n10000-nnz10-a4-dfa4`/`bellman` at 1
+thread (A-side spread 5.5%, B/A 0.440) and `imdp-dense-n4000-a4`/`solve_rvi` at 1 thread (CLOCK, B/A 0.567). S2: 1
+thread H1 16 of 16 plus 3 of 3, H6 14 of 14; 16 threads H1 13 of 13 plus 3 of 3, H6 14 of 14. The S2 excluded target
+entries are `imdp-sparse-n100000-nnz10-a1`/`bellman` and `/solve_rvi` and `product-imdp-sparse-n10000-nnz10-a4-dfa4`/`solve_dfa` at
+16 threads (A-side spreads 5.9%, 6.4%, 6.2%; B/A 0.473, 0.459, 0.434). The phase numbers support both "accepted"
+verdicts.
+
+The phase does **not** meet the no-regression criterion as measured in S2: every factored O-max `bellman`/`solve_rvi`
+entry regresses at 1 thread there (B/A up to 1.190; § 13.2). S3 shows that this follows one precompiled package image of
+the head, not the phase's source: with freshly built package images the same entries are "no change", in S3 and in
+QE's independent A/B (S4). This is raised as **T-1 (1c)** (§ 13.5), which the operator accepted on 2026-12-04; the
+factored path is deferred to `4b.3`.
+
+### 13.2 Net effect per case family
+
+**Session S1.** Source: `benchmark/results/logs/ab/1c-t1-full/` and `1c-t16-full/` (3 interleaved rounds each; `compare.jl` summary
+`<label>-summary.{md,json}`, spreads `<label>-spread-{A,B}.{md,json}`), aggregated by
+`benchmark/results/logs/ab/1c-summary/1c-agg.{md,json}` (local). B/A = pooled median ratio, head / merge base.
+Cells: B/A range over the family's `bellman`/`solve_*` entries [verdicts]. The `workspace` entries (workspace
+construction, code the phase did not change) are listed separately.
+
+| family | entries | 1 thread | 16 threads |
+|---|---:|---|---|
+| dense IMDP (n = 100, 1000, 4000) | 18 | 0.307–0.584 [17 speedup, 1 CLOCK] | 0.497–0.996 [15 speedup, 3 no change: `imdp-dense-n100-a1`] |
+| sparse IMDP (k = 10 and k = 100) | 24 | 0.356–0.884 [20 speedup, 4 CLOCK] | 0.378–0.873 [24 speedup] |
+| product, dense | 4 | 0.386–0.547 [4 speedup] | 0.521–0.696 [4 speedup] |
+| product, sparse | 8 | 0.411–0.457 [8 speedup] | 0.411–0.640 [8 speedup] |
+| control synthesis (dense and sparse) | 4 | 0.545–0.900 [4 speedup] | 0.688–0.871 [4 speedup] |
+| real model (`real-multiObj_robotIMDP`) | 3 | 0.094–0.103 [3 speedup] | 0.491–0.528 [3 speedup] |
+| factored IMDP (O-max, McCormick, vertex; unchanged code) | 32 | 0.930–1.033 [8 speedup, 22 no change, 1 regression, 1 CLOCK] | 0.956–1.033 [32 no change] |
+| `workspace` (all families; unchanged code) | 38 | 0.753–1.079 [5 speedup, 28 no change, 5 regression] | 0.875–1.206 [2 speedup, 33 no change, 3 regression] |
+
+**Session S2** (QE; `qe1c-t1-full/`, `qe1c-t16-full/`, 3 rounds each, same layout; aggregated with
+`benchmark/results/logs/qe1c-state/qe1c-agg.py`). Same cells; all entries, with the CLOCK and A-side-spread exclusions
+in the text below:
+
+| family | entries | 1 thread | 16 threads |
+|---|---:|---|---|
+| dense IMDP (n = 100, 1000, 4000) | 18 | 0.314–0.582 [18 speedup] | 0.486–0.992 [15 speedup, 3 no change: `imdp-dense-n100-a1`] |
+| sparse IMDP (k = 10 and k = 100) | 24 | 0.397–0.883 [24 speedup] | 0.356–0.867 [23 speedup, 1 CLOCK] |
+| product, dense | 4 | 0.394–0.548 [4 speedup] | 0.516–0.690 [4 speedup] |
+| product, sparse | 8 | 0.425–0.471 [8 speedup] | 0.333–0.636 [8 speedup] |
+| control synthesis (dense and sparse) | 4 | 0.545–0.893 [4 speedup] | 0.676–0.877 [4 speedup] |
+| real model (`real-multiObj_robotIMDP`) | 3 | 0.100–0.109 [3 speedup] | 0.481–0.504 [3 speedup] |
+| factored IMDP (O-max, McCormick, vertex; unchanged code) | 32 | 0.977–1.061 [16 no change, 16 regression: factored O-max, T-1] | 0.865–1.003 [25 no change, 7 speedup] |
+| `workspace` (all families; unchanged code) | 38 | 0.857–1.071 [36 no change, 2 regression] | 0.794–1.097 [33 no change, 3 speedup, 2 regression] |
+
+The S1 CLOCK verdicts (6 at 1 thread, all speedups in changed code: `imdp-dense-n4000-a4`/`solve_rvi`,
+`imdp-sparse-n100000-nnz10-a4`/`solve_ivi`, `imdp-sparse-n100000-nnz100-a1`/`solve_ivi`,
+`imdp-sparse-n100000-nnz100-a4`/`bellman` and `/solve_rvi`, and the factored `fimdp-sparse-v3-d20-k5-a1-omax`/`solve_rvi`
+at 0.930) are not evidence either way.
+
+**Regression check (criterion: no case > 3% slower).**
+
+*Session S1.* The full-matrix run gives 6 regression verdicts at 1 thread and 3 at
+16 threads. Every one is in code the phase did not change: workspace construction (`construct_workspace`,
+`src/workspace.jl`, unchanged) and the factored vertex-enumeration solve (`fimdp-sparse-v2-d10-k4-a4-vertex`/`solve_rvi`,
+B/A 1.033). A focused 5-round re-check of the 6 affected cases (all entries; `1c-t1-recheck`, `1c-t16-recheck`, every
+round settled) gives:
+
+* *1 thread:* all 6 entries are "no change". `fimdp-sparse-v2-d10-k4-a4-vertex`/`solve_rvi` 0.997, and the five
+  `workspace` entries 0.985–1.021. Two of these five have an A-side spread above 5% and are not evidence:
+  `fimdp-dense-v2-d10-a4-omax`/`workspace` (1.008, A spread 6.6%) and `product-imdp-sparse-n10000-nnz10-a4-dfa4`/`workspace`
+  (0.985, A spread 5.1%). The other three are 1.000–1.021 with A spreads 1.7–3.8%. No entry of the 6 cases has a
+  regression verdict in the 1-thread re-check.
+* *16 threads:* 2 regression verdicts remain, both `workspace` entries with an A-side spread far above 5%:
+  `fimdp-dense-v2-d10-a4-omax`/`workspace` B/A 1.035 (per round 0.804–1.933, A spread 48.5%) and
+  `fimdp-sparse-v2-d10-k4-a4-vertex`/`workspace` 1.037 (0.705–1.473, A spread 47.9%). In the full-matrix run the three
+  16-thread `workspace` regressions also had A-side spreads above 5% (8.1%, 6.3%, 14.6%). Under the evidence rule these are
+  not evidence (UNAVAILABLE, 1c Finding F-1); they are 1.1–42 µs constructions of unchanged code (medians on both refs, full matrix and re-check).
+
+S1 therefore has 5 regressions with evidence (A-side spread ≤ 5%, every round settled, no CLOCK), all at 1 thread in
+the full matrix and all in unchanged code: `fimdp-sparse-v2-d10-k4-a4-vertex`/`solve_rvi` 1.033 (A spread 3.1%) and
+four `workspace` entries, `fimdp-dense-v2-d10-a4-omax` 1.054 (4.3%), `fimdp-sparse-v2-d50-k10-a4-omax` 1.041 (2.7%),
+`imdp-sparse-n10000-nnz10-a4` 1.046 (1.0%) and `product-imdp-sparse-n10000-nnz10-a4-dfa4` 1.062 (1.6%). The sixth
+1-thread regression verdict, `fimdp-sparse-v2-d10-k4-a4-vertex`/`workspace` 1.079, has A spread 6.1% and is not
+evidence. S1's re-check refutes three of the five with evidence: `fimdp-sparse-v2-d10-k4-a4-vertex`/`solve_rvi` 0.997
+(A spread 4.8%), `fimdp-sparse-v2-d50-k10-a4-omax`/`workspace` 1.007 (3.8%) and `imdp-sparse-n10000-nnz10-a4`/`workspace`
+1.021 (1.7%). S1 does not refute the other two, `fimdp-dense-v2-d10-a4-omax`/`workspace` and
+`product-imdp-sparse-n10000-nnz10-a4-dfa4`/`workspace`: their re-check values (1.008 with A spread 6.6%; 0.985 with A
+spread 5.1%) are not evidence. In S2 (not pooled), `fimdp-dense-v2-d10-a4-omax`/`workspace` is 1.024 in the full matrix
+(A spread 4.1%, no change), and `product-imdp-sparse-n10000-nnz10-a4-dfa4`/`workspace` is 1.008 in the re-check (A
+spread 4.6%, no change; 1.048 in the S2 full matrix). Both entries measure workspace construction (`construct_workspace`),
+code the phase did not change. At 16 threads S1 has no regression with evidence. The 20 factored O-max `bellman`/`solve_rvi`
+entries at 1 thread are 0.930–0.999 in unchanged code in S1, with 8 "speedups" of 5.0–6.1% (B/A 0.939–0.950, e.g.
+`fimdp-dense-v3-d10-a1-omax`/`bellman` 0.946), 11 no change and 1 CLOCK (0.930): the opposite sign of S2.
+
+*Session S2 (QE).* 1 thread, full matrix: 18 regression verdicts, all in code the phase did not change. 16 are factored
+O-max `bellman`/`solve_rvi` entries (B/A 1.032–1.061, A spread 0.1–3.0%). The other 2 are `workspace` entries,
+`product-imdp-sparse-n1000-nnz10-a1-dfa4` 1.071 and `product-imdp-sparse-n10000-nnz10-a4-dfa4` 1.048. In QE's 5-round
+re-check (`qe1c-t1-recheck`, filter `^(fimdp-.*-omax|product-imdp-sparse-n1000-nnz10-a1-dfa4|product-imdp-sparse-n10000-nnz10-a4-dfa4)$`,
+every round settled), those two `workspace` entries are "no change" (1.011, 1.008). All 20 factored O-max
+`bellman`/`solve_rvi` entries regress, B/A 1.050–1.190 (per round 1.021–1.249, 97 of 100 round ratios above 1.03; 18 of
+20 with A spread ≤ 5%; e.g.
+`fimdp-dense-v2-d10-a4-omax`/`bellman` 1.190). Two factored O-max `workspace` entries also regress there:
+`fimdp-sparse-v2-d50-k10-a1-omax` 1.038 (A spread 1.6%) and `fimdp-sparse-v3-d20-k5-a1-omax` 1.114 (A spread 66.1%,
+not evidence). At 16 threads the factored entries show no regression (0.865–1.003). The two 16-thread regression
+verdicts are both `workspace` entries. `fimdp-sparse-v3-d10-k3-a1-vertex` is at 1.044 with A spread 9.2%, so it is not
+evidence. `imdp-sparse-n100000-nnz10-a4` is at 1.097 with A spread 1.6%. QE's 16-thread re-check of that entry gave
+0.901 with A spread 32.7%.
+
+*Session S3 (Dev cycle 2; factored O-max and the open 16-thread entry).* All rounds are settled, and all entries are
+valid (correctness `pass`):
+
+| label | A | B | rounds | factored O-max `bellman`/`solve_rvi` (20 entries) | factored O-max `workspace` (10) |
+|---|---|---|---:|---|---|
+| `1c2-t1-omax-AB` | `bcbf0df` | `004c270`, freshly built package image | 3 | 0.995–1.014 [20 no change] | 0.973–1.010 over the 8 with A spread ≤ 5% [no change] |
+| `1c2-t1-omax-AQ` | `bcbf0df` | `004c270`, QE's package image (§ 13.5 T-1) | 3 | 1.060–1.217 [20 regression; per round 1.023–1.225, 59 of 60 round ratios above 1.03] | 1 regression with evidence: `fimdp-dense-v2-d10-a4-omax` 1.055 (A spread 0.3%) |
+| `1c2-t1-omax-AC` | `bcbf0df` | `283e66c` (1b.1 only) | 3 | 0.981–0.999 [20 no change] | 0.998–1.016 over the 5 with A spread ≤ 5% [no change] |
+| `1c2-t16-ws` | `bcbf0df` | `004c270`, fresh | 6 | — | — |
+
+For `1c2-t16-ws`, `imdp-sparse-n100000-nnz10-a4`/`workspace` at 16 threads gives B/A 1.051, per round 0.966–1.170, with
+A spread 14.4%. It is not evidence (F-1). This 54 ms construction of unchanged code (`construct_workspace`) has now had
+three 16-thread measurements: 1.097 (S2, A spread 1.6%), 0.901 (S2, A spread 32.7%) and 1.051 (S3, A spread 14.4%).
+They have no common direction, and the two re-checks are noise-dominated.
+
+*Session S4 (QE cycle 2; factored O-max, fresh package images).* `qe1c3-t1-omax`: A `bcbf0df`, B `004c270`, each with a
+freshly built package image, 1 thread, the 10 factored O-max cases (30 entries), 3 interleaved rounds, 2026-12-04
+21:58–22:50 UTC. Every round settled at the first attempt (0 retries; reference 196.5 µs), and every entry is valid
+(correctness `pass`, or `not-applicable` for `workspace`). The 20 `bellman`/`solve_rvi` entries are 0.991–1.019 [20 no
+change]. Over all 30 entries there are 0 regression verdicts (29 no change, 1 speedup). The 24 entries with evidence
+have a maximum B/A of 1.023 (`fimdp-dense-v2-d10-a1-omax`/`workspace`, A spread 3.8%).
+
+Result, by session. Regressions with evidence (A-side spread ≤ 5%, every round settled, no CLOCK); all are in code the
+phase did not change:
+
+* *S1:* the 5 1-thread full-matrix entries listed above, none at 16 threads. S1's re-check refutes three with
+  evidence. For `fimdp-dense-v2-d10-a4-omax`/`workspace` and `product-imdp-sparse-n10000-nnz10-a4-dfa4`/`workspace` the
+  S1 re-check is not evidence either way; S2 gives "no change" for both (1.024 full matrix; 1.008 re-check).
+* *S2:* the 16 factored O-max `bellman`/`solve_rvi` entries of the full matrix and 18 of 20 in the re-check (T-1). Three
+  full-matrix `workspace` entries: the two product entries at 1 thread, which are "no change" in S2's own re-check
+  (1.011, 1.008), and `imdp-sparse-n100000-nnz10-a4`/`workspace` at 16 threads (1.097), whose two re-checks (S2 0.901
+  with A spread 32.7%; S3 1.051 with A spread 14.4%) are not evidence either way (F-1). The S2 re-check adds one
+  factored O-max `workspace` entry, `fimdp-sparse-v2-d50-k10-a1-omax` 1.038 (A spread 1.6%), which is 0.995 (A spread
+  0.4%, no change) in the S2 full matrix.
+* *S3:* none in AB, AC and `1c2-t16-ws`. In AQ (QE's package image), 19 of the 20 factored O-max `bellman`/`solve_rvi`
+  entries (T-1; the twentieth, `fimdp-dense-v2-d10-a4-omax`/`solve_rvi` 1.147, has A spread 5.3%) and `fimdp-dense-v2-d10-a4-omax`/`workspace` 1.055 (A spread 0.3%).
+* *S4:* none.
+
+The factored O-max regression of S2 is not reproduced with freshly built package images (S3 AB; S4, QE's own run), and
+neither is it at the 1b.1 commit (S3 AC). It is reproduced only with the package image QE's S2 run built for the head
+(S3 AQ); see T-1 (1c).
+
+**Correctness.** S1: every entry of all 32 kept processes (12 full-matrix, 20 re-check) has `valid = true`, with correctness
+`pass` (or `not-applicable` for `workspace`), 0 invalid. The largest |ΔV| against the stored `bcbf0df` references over
+all checks is 2.33e-15 (the reassociation of the H6 block sums, § 12.3). S3: every entry of all 30 kept processes
+(`1c2-*`) has `valid = true`.
+
+**Allocations (steady-state `bellman!`).** Measured with a pre-built workspace and strategy cache on both refs for every `bellman` case of the
+registry and all four `upper_bound`/`maximize` modes (`@allocated`; 1 thread: 25 calls after 5 warm-ups; 16 threads: 200
+calls after 5 warm-ups; worktrees `bcbf0df` and `004c270`). No case and mode allocates more on the head, by minimum or by
+median, at either thread count. Bytes per call for the 38 `bellman` cases of the full suite (range over cases and
+modes; minimum = median in every family):
+
+| family | 1 thread, `bcbf0df` → head | 16 threads, `bcbf0df` → head |
+|---|---|---|
+| dense IMDP, dense product | 0 → 0 | 7 104 → 7 104 (IMDP); 30 464 → 30 464 (product) |
+| sparse IMDP | 640 000–25 600 000 → 0 | 968 128–38 408 128 → 8 128 |
+| sparse product | 256 000–10 240 000 → 0 | 418 560–15 394 560 → 34 560 |
+| real model | 52 992 → 0 | 87 872 → 8 384 |
+| factored IMDP (unchanged code) | 70 400–471 064 000 → identical | 113 728–471 076 480 → identical |
+
+The decrease is the 1b.1 change (no dynamic ordering and no per-column allocation in the sparse sort). Under 16
+threads, the per-call bytes of the threaded factored O-max path differ between processes on both refs. In the
+full-matrix files, `bellman` of the factored O-max cases records 1.5× the bytes in round r3-B only (e.g.
+`fimdp-dense-v2-d10-a1-omax` 113 728 vs 78 528). The separate 200-call check measures 113 728 bytes on both refs for that
+case, so this is process-to-process scheduling variance, not a change of the head. Outlier calls above the minimum occur
+on both refs (5 case-mode rows on `bcbf0df`, 6 on the head, over the 38 full-suite cases at 16 threads).
+
+### 13.3 Environment and clock
+
+| Item | Value |
+|---|---|
+| Session | S1: 2026-11-04 23:56 UTC to 2026-11-05 07:30 UTC (full matrix: 1 thread then 16 threads, one session); re-check 07:31–08:40 UTC. The rest of this table describes S1. S2 (QE): 2026-12-03 20:07 UTC to 2026-12-04 05:13 UTC with QE's driver `qe1c-driver.py`. S3: 2026-12-04 07:57–11:01 UTC with a copy of that driver (`benchmark/results/logs/1c2-state/1c2-driver.py`, chain `1c2-chain.sh`), same command per process. S3 used the same environment checks before every process and every 30 s. Retries: 2 `NOT settled` attempts each in AB and AQ, 4 in AC and 1 in `1c2-t16-ws`, all killed after the reference line and repeated. Kept references settled at 196.5 µs with a probe range of 0.0–2.0%. S2 and S3 ran after the host upgrade to Fedora 45, kernel 7.3.6, in the same boot (2026-12-01 13:35 UTC). S4 (QE cycle 2): 2026-12-04 21:58–22:50 UTC, after the upgrade, 6 processes, each settled at the first attempt (0 retries), reference 196.5 µs with a probe range of 0.0–0.5% |
+| Power | `platform_profile` `performance`, EPP and governor `performance`, `no_turbo` 0, AC online, `cpuset.cpus.isolated` empty, no foreign Julia process, before every timed process and in every post-run check (`1c-envcheck.sh`); AC and profile also checked every 30 s during each run. 1-minute load average 0.21–2.45 at the passing pre-run checks (the check requires < 2.5; after a 16-thread process the driver waited while the load was 2.53–9.81). A desktop session with Firefox (≤ 8.8% CPU) was open |
+| CPU / Julia | Intel Core Ultra 7 255H, Julia 1.13.1, compact pinning (ThreadPinning.jl, thread i → CPU i−1) |
+| Clock | Every kept process logged a settled reference of 196.5 µs (reference-probe range 0.0–0.9% at 1 thread, 0.0–1.5% at 16 threads, over all 32 kept processes: 16 per thread count, full matrix and re-check). Processes whose reference was `NOT settled` were killed right after the reference and repeated: 10 at 1 thread and 2 at 16 threads (full matrix), 5 at 1 thread and 0 at 16 threads (re-check) |
+| Command per process | `julia -C native -J…/sys.so -g1 --color=no --project=<wt>/benchmark --threads=T <wt>/benchmark/run.jl --suite full --backend cpu --filter F --entries workspace,bellman,solve_rvi,solve_ivi,solve_dfa,solve_cs_stationary,solve_cs_timevarying --out <round file>`, the per-round command of `ab.jl` (`run_cmd`) plus `--color=no`. Worktrees: `bcbf0df` and `004c270` with the harness of the invoking checkout overlaid, as `ab.jl` does. Each process ran on a pseudo-terminal so that the clock-reference line reached the log before the run ended (1c Finding F-2) |
+| Filters | full matrix `.` (labels `1c-t1-full`, `1c-t16-full`); re-check `^(fimdp-dense-v2-d10-a4-omax\|fimdp-sparse-v2-d10-k4-a4-vertex\|fimdp-sparse-v2-d50-k10-a4-omax\|imdp-sparse-n10000-nnz10-a4\|product-imdp-sparse-n10000-nnz10-a4-dfa4\|fimdp-sparse-v3-d10-k3-a1-vertex)$`, 5 rounds (labels `1c-t1-recheck`, `1c-t16-recheck`) |
+| Discarded | An earlier session (2026-11-04 11:23–20:23 UTC) was discarded completely: AC was lost during its rounds r2A/r2B (from 15:51 UTC), its rounds would have spanned two sessions, and the driver then stopped on the 15-minute environment bound. Its files and every killed or `NOT settled` attempt are in `benchmark/results/logs/1c-discarded/` (local) |
+
+Raw files (local): `benchmark/results/logs/ab/1c-t1-full/`, `1c-t16-full/`, `1c-t1-recheck/`, `1c-t16-recheck/`
+(`<label>-r<i>-{A,B}.{json,log}`, summaries and spreads), and `benchmark/results/logs/ab/1c-summary/1c-agg.{md,json}`.
+
+### 13.4 Interface, modularity, formatting, Lean, GPU
+
+* **Interface.** `git diff bcbf0df 004c270 -- src ext` touches only `src/bellman.jl`. No export, `public` name, docstring
+  or tier-1/tier-2 signature changed. `_bellman_helper!` keeps its signature and keywords. The new names
+  (`OMaxWorkspace`, `ThreadedOMaxWorkspace`, `omax_state_loop!`, `omax_ordering`, `blocked_gap_value`,
+  `DENSE_GAP_BLOCK_SIZE`) are internal (tier 3). No public API change.
+* **Modularity.** Choices are made by dispatch: `omax_state_loop!` per workspace kind, `omax_ordering(::Val)`, and
+  `Val(DENSE_GAP_BLOCK_SIZE)`. There is no size or thread branch in the hot loops. The one heuristic constant,
+  `DENSE_GAP_BLOCK_SIZE`, is defined once and links to `benchmark/results/1b.3-sweep.md`. `src/` has no CUDA code.
+  There are no copy-paste variants: `blocked_gap_value` finishes with the shared `gap_value`. JET
+  (`report_opt(...; target_modules = (IntervalMDP,))` on `bellman!` for every `bellman` case of the registry, 4 modes, 1
+  thread) reports 0 issues on both refs, and the unfiltered report counts are identical. `julia_format.py check --base bcbf0df`:
+  `RESULT: PASS`.
+* **Lean.** `lake build` (pinned `v4.33.0-rc2`) passes and `check_julia_refs.py` reports 0 offenders. `AxiomCheck.lean`
+  uses only `propext`, `Classical.choice` and `Quot.sound`. `1c` updated the stale `src/bellman.jl` line numbers in
+  `lean/IntervalMDPProofs/OMax.lean` and the description of the sparse sort call (now `omax_ordering`), in docstrings
+  only (§ 12.3 observation).
+* **GPU.** No change of the phase is called by the CUDA path. `ext/` defines its own `_bellman_helper!` methods for
+  `Cu*Workspace` types and calls none of `state_action_bellman`, `gap_value`, `blocked_gap_value`, `omax_ordering` or
+  `omax_state_loop!` (`git grep` over `ext/`; the `gap_value` names in `ext/cuda/bellman/sparse.jl` are local
+  variables). `git diff bcbf0df 004c270 -- ext` is empty. GPU tests not required.
+* **Docs.** `docs/src/developer.md` gained a "CPU implementation" subsection (O-max ordering, dense blocked budget walk,
+  sparse stable sort with `omax_ordering`, threading). The docs build has the same two pre-existing doctest failures on
+  `bcbf0df` and on the head (`docs/src/usage.md:92-131`, `src/robust_value_iteration.jl:98-112`). A build without
+  doctests passes on both with the same single warning.
+
+### 13.5 Findings of the phase
+
+| Finding | Status after `1c` |
+|---|---|
+| Phase 0 B-1 (strategy cache) | fixed earlier (`1fc44d3`) |
+| Phase 0 B-2 (IVI on CUDA), B-3 (CUDA sparse-marginal fIMDP), B-4 (CUDA coverage) | open, assigned to `3f.1`–`3f.3` |
+| 1a F-1 (wider noise-check entry set) | closed (accepted deviation) |
+| 1a F-2 (no CUDA adapt rule for `ProductProcess`) | open, part of B-4 (`3f.3`) |
+| 1a F-3 (`CLOCK_REF_INFO` not in the result JSON) | open. `1c` again detected `NOT settled` from the log text; see 1c F-2 |
+| 0r F-1 (`profile.jl` one run per `--out`) | open (tooling) |
+| 0r F-2 (GPU power cap 6 W of 35 W) | open (firmware/environment); no CUDA timing in Phase 1 |
+| 0r F-3 (environment checked only before and after a run) | open in the committed harness; the `1c` scratch driver checks AC and profile every 30 s during a run |
+| 1b.1 F-1 (1-thread regression check UNAVAILABLE) | closed by QE (§ 12.1), and covered again by the settled `1c` 1-thread matrix |
+| 1b.1 F-2 (`ab.jl` does not repeat `NOT settled` rounds) | open follow-up: a `--retry-not-settled N` option. Not implemented in `1c` (no new work in a close sub-phase); `1c` used a scratch driver |
+| 1b.3 observation (stale line numbers in `OMax.lean`) | resolved in `1c` (docstring-only change; needs a Formal Verification run) |
+| Inventory row 1 should name `blocked_gap_value` | resolved in `1c`: rows 1 and 2 of `harness/specs/inventory-intervalmdp.md` updated (doc fix) |
+
+New in `1c`: one trade-off Finding, T-1, **accepted by the operator on 2026-12-04; the factored path is deferred to
+`4b.3`**. There is no `S-`, `I-` or `B-` Finding.
+
+* **T-1 (1c) — 1-thread factored O-max regression in S2 follows one package-image build of the head, not the phase's
+  source.**
+  * *Evidence.* In S2 (QE), every factored O-max `bellman`/`solve_rvi` entry regresses at 1 thread: 16 of 20 in the
+    full matrix (B/A 1.032–1.061) and 20 of 20 in the 5-round re-check (1.050–1.190; 97 of 100 round ratios above
+    1.03). There is no regression at 16 threads (S2 full matrix, the 20 factored O-max `bellman`/`solve_rvi`
+    entries: 18 no change, 2 speedup).
+  * *Source.* The phase does not touch the factored O-max path. `git diff bcbf0df 004c270 -- src` leaves
+    `_bellman_helper!`, `state_bellman!`, `state_action_bellman` and `orthogonal_inner_bellman!` for
+    `FactoredIntervalOMaxWorkspace`, and the sparse `gap_value(Vp, budget)` they call, byte-identical. The 1b.1 merge
+    of `_bellman_helper!` covers only the IMDP O-max workspaces (`OMaxWorkspace`, `ThreadedOMaxWorkspace`).
+  * *Generated code and JET.* The tree of non-inlined callees of factored `bellman!` (44 method instances) is identical
+    on both refs. Its `code_native` is identical up to embedded constants and stack-slot offsets. JET `report_opt`
+    reports 0 on both refs, also with a run-time `upper_bound::Bool`.
+  * *S3, fresh builds.* With freshly built package images, A/B `bcbf0df` vs `004c270` gives 20 of 20 "no change",
+    0.995–1.014 (`1c2-t1-omax-AB`). The bisect to `283e66c` gives 0.981–0.999 (`1c2-t1-omax-AC`). Single-case
+    localisation runs (`fimdp-dense-v2-d10-a1-omax`, `workspace,bellman`, not evidence) at three other worktree paths
+    with fresh images, one of the same length as QE's, give `bellman` on B within 1% of A.
+  * *S3, QE's build.* Recreating the worktree at QE's path made Julia reuse the package image QE's run had built
+    for the head (`~/.julia/compiled/v1.13/IntervalMDP/2ljWd_ZAHVU.so`, built 2026-12-03 20:01 UTC). That reproduces
+    the regression: 20 of 20, 1.060–1.217, with 59 of 60 round ratios above 1.03 (`1c2-t1-omax-AQ`). A fresh image of the same source at
+    a path of the same length (`2ljWd_99nGB`) gives `fimdp-dense-v2-d10-a1-omax`/`bellman` 195.0–195.4 µs. QE's image
+    gives 233.6–238.2 µs (4 processes), and `bcbf0df` 194.5–194.6 µs (2 processes each; localisation runs).
+  * *S4, QE's independent fresh-image A/B.* QE's own A/B with freshly built package images on both sides
+    (`qe1c3-t1-omax`, 2026-12-04 21:58–22:50 UTC, 3 rounds, every round settled with 0 retries) gives the 20 factored
+    O-max `bellman`/`solve_rvi` entries 0.991–1.019, all "no change", and 0 regression verdicts over all 30 entries. The
+    maximum B/A over the 24 entries with evidence is 1.023 (`fimdp-dense-v2-d10-a1-omax`/`workspace`).
+  * *Cause.* The cause is a build-instance effect of one compiled package image, not of the source. The factored code
+    that the two processes generate differs only in alignment padding and branch-label layout inside `Base.Sort`'s
+    `ScratchQuickSort` `_sort!` kernel, which the factored sort calls. The micro-architectural mechanism was not
+    established further.
+  * *Other sessions.* S1 shows the opposite sign in the same unchanged code (factored O-max 1-thread "speedups", e.g.
+    0.946).
+  * *Magnitude.* Up to +19% (S2) and +21.7% (S3, QE's image) on 1-thread factored O-max `bellman`/`solve_rvi`. With
+    a fresh image there is none (S3 AB, S4). There is none at 16 threads (S1, S2).
+  * *Recommendation.* **Accept** — accepted by the operator 2026-12-04; factored path deferred to `4b.3`. No change to the phase's code can remove an effect its source does not cause. A
+    source-level fix in the factored path would be the factored O-max `Val`/ordering rework planned for `4b.3`,
+    which is out of scope here. Carry two notes to `4b.3`. First, measure the factored path there with freshly built
+    package images on both sides. Second, as a harness follow-up, have `ab.jl` (and the drivers) build a fresh
+    package image per side and run (or compare two independently built images per side), so that build-instance
+    effects are detected and not attributed to a change.
+
+* **F-1 — 16-thread `workspace` entries are too noisy to be evidence.** S1: at 16 threads the flagged workspace-construction
+  entries of the factored cases have A-side spreads of 6.3–48.5% over the rounds (full matrix and re-check). Their
+  regression verdicts (B/A 1.035–1.206, unchanged code) are therefore UNAVAILABLE under the evidence rule. At 1 thread the
+  same entries are "no change" in the re-check. `imdp-sparse-n100000-nnz10-a4`/`workspace` at 16 threads is in the
+  same state: 1.097 (S2 full matrix, A spread 1.6%), 0.901 (S2 re-check, A spread 32.7%) and 1.051 over 6 settled rounds
+  (S3, per round 0.966–1.170, A spread 14.4%). It is not evidence either way. A larger budget for these entries would
+  make them usable.
+* **F-2 — the clock-reference line reaches a redirected log only at process exit.** `run.jl`'s stderr is block-buffered
+  when it is redirected to a file, so a driver (and `ab.jl`) can only see `NOT settled` after a whole run. One
+  21-minute process (the first attempt of the discarded session) was wasted this way before `1c` switched to a pseudo-terminal. A `flush(stderr)` after the
+  reference in `lib/clock.jl`, together with the `ab.jl` retry option (1b.1 F-2), would make early retries possible
+  from the committed harness.
+* **F-3 — AC loss during a timed run is invisible to `ab.jl`.** In the discarded first session, AC was lost during two
+  rounds and was noticed only at the post-run check (see 0r F-3).

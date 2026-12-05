@@ -51,11 +51,12 @@ gives `⟨q, V⟩ ≤ ⟨l + a, V⟩`. The ascending case applies this to `-V`.
 ## Sparse path
 
 For a sparse gap column, `state_action_bellman(::SparseIntervalOMaxWorkspace, V, ambiguity_set,
-budget, upper_bound)` (`src/bellman.jl`, lines 536–553) does not sort `V`. It writes the pairs
-`zip(V[support], nonzeros(gap))` into `workspace.values_gaps`, sorts them with
-`sort!(Vp_workspace; rev = upper_bound, by = first)` and returns
+budget, upper_bound)` (`src/bellman.jl`, lines 612–638) does not sort `V`. It writes the pairs
+`zip(V[support], nonzeros(gap))` into `workspace.values_gaps`, sorts them stably by value with the
+ordering `omax_ordering(upper_bound)` (lines 640–644; the same ordering as
+`sort!(Vp_workspace; rev = upper_bound, by = first)`) and returns
 `dot(V, lower(ambiguity_set)) + gap_value(Vp_workspace, budget)` (`gap_value(Vp, budget)`, lines
-555–571). `omaxSparse` transcribes this for a `SparseIntervalAmbiguity` (an `IntervalAmbiguity`
+646–663). `omaxSparse` transcribes this for a `SparseIntervalAmbiguity` (an `IntervalAmbiguity`
 whose gap is a CSC column) and any sort result `SortedValuesGaps`. `omaxSparse_eq_omax` proves that
 it equals the dense `omax`, for both `upper_bound` values (all four modes), and for every sort of
 the pairs by their first component (stable or not, ties ordered arbitrarily).
@@ -529,7 +530,7 @@ noncomputable def stableValuesGaps (s : SortedPerm n) (c : SparseCol n) :
 (in order), `p = min(budget, p)`, `res += p * V`, `budget -= p`, and `break` once `budget <= 0`;
 the result is `res`. Julia starts with `res = zero(T)`, i.e. `gapValueSparse Vp budget 0`.
 
-Julia counterpart: `gap_value(Vp::VP, budget)` (`src/bellman.jl`, lines 555–571). -/
+Julia counterpart: `gap_value(Vp::VP, budget)` (`src/bellman.jl`, lines 646–663). -/
 noncomputable def gapValueSparse : List (ℝ × ℝ) → ℝ → ℝ → ℝ
   | [], _, res => res
   | (V, p) :: Vp, budget, res =>
@@ -540,11 +541,12 @@ noncomputable def gapValueSparse : List (ℝ × ℝ) → ℝ → ℝ → ℝ
 
 /-- Transcription of `state_action_bellman(::SparseIntervalOMaxWorkspace, V, ambiguity_set, budget,
 upper_bound)`: `dot(V, lower(ambiguity_set)) + gap_value(Vp_workspace, budget)`, where
-`Vp_workspace = σ.Vp` is `zip(V[support], nonzeros(gap))` after `sort!(…; rev = upper_bound,
-by = first)` and `budget = 1 - ∑ lower` (precomputed in the workspace).
+`Vp_workspace = σ.Vp` is `zip(V[support], nonzeros(gap))` after the stable sort with
+`omax_ordering(upper_bound)` (the ordering of `sort!(…; rev = upper_bound, by = first)`) and
+`budget = 1 - ∑ lower` (precomputed in the workspace).
 
 Julia counterpart: `state_action_bellman(::SparseIntervalOMaxWorkspace, …)` and
-`gap_value(Vp, budget)` (`src/bellman.jl`, lines 536–571). -/
+`gap_value(Vp, budget)` (`src/bellman.jl`, lines 612–663). -/
 noncomputable def omaxSparse (A : SparseIntervalAmbiguity n) {s : SortedPerm n}
     (σ : SortedValuesGaps s A.gapCol) : ℝ :=
   dot s.V A.lower + gapValueSparse σ.Vp A.budget 0
